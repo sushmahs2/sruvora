@@ -25,8 +25,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      # GitHub Pages serves 404.html for unknown paths. Reusing index.html lets
-      # React Router handle deep links such as /sruvora/about on refresh.
+      # Give every page (/about/, /services/, ...) its own real file with its own title and
+      # canonical, so it is served with HTTP 200 and Google can index it.
+      - run: node scripts/prerender.mjs
+      # GitHub Pages serves 404.html for truly unknown paths; the app then shows the home page.
       - run: cp dist/index.html dist/404.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
