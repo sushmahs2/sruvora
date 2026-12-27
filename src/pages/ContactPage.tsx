@@ -13,7 +13,7 @@ const fadeUp = {
 
 // Paste the Google Apps Script "Web app" URL here (ends in /exec).
 // While it is still the placeholder, the form falls back to the old email-client (mailto) flow.
-const ENQUIRY_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzpvlWKeMGj0GwJ0IVdcaliAQT6JjnqAI1q48oEDVc3ztJdiYrEYXZ_p5kNFLjOXY9O/exec'
+const ENQUIRY_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyK66PR1Z6bkrR_vaboD2aNsxNEP12NKeAxfjXG_EvAUj2628jFj-87CG51j0CfuSGY/exec'
 const endpointReady = ENQUIRY_ENDPOINT.startsWith('https://script.google.com/')
 
 type FormState = 'idle' | 'sending' | 'sent' | 'error' | 'mailto'
