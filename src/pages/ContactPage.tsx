@@ -11,11 +11,16 @@ const fadeUp = {
   }),
 }
 
-type FormState = 'idle' | 'submitted-direct'
+// Paste the Google Apps Script "Web app" URL here (ends in /exec).
+// While it is still the placeholder, the form falls back to the old email-client (mailto) flow.
+const ENQUIRY_ENDPOINT = 'PASTE_YOUR_WEB_APP_URL_HERE'
+const endpointReady = ENQUIRY_ENDPOINT.startsWith('https://script.google.com/')
+
+type FormState = 'idle' | 'sending' | 'sent' | 'error' | 'mailto'
 
 export default function ContactPage() {
   const [form, setForm] = useState({
-    name: '', email: '', phone: '', service: '', message: '',
+    name: '', email: '', phone: '', service: '', message: '', website: '', // "website" is a hidden spam trap
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formState, setFormState] = useState<FormState>('idle')
@@ -34,21 +39,52 @@ export default function ContactPage() {
     setErrors({ ...errors, [e.target.name]: '' })
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (formState === 'sending') return
     const validationErrors = validate()
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors)
       return
     }
 
-    // Direct mailto generation for authentic transparent enquiry submission
-    const subject = encodeURIComponent(`Project Enquiry: ${form.service || 'General'} - ${form.name}`)
-    const body = encodeURIComponent(
-      `Name: ${form.name}\nPhone: ${form.phone}\nEmail: ${form.email}\nService: ${form.service}\n\nProject Scope & Message:\n${form.message}`
-    )
-    window.location.href = `mailto:info@sruvora.com?subject=${subject}&body=${body}`
-    setFormState('submitted-direct')
+    // Fallback until the Google Sheets endpoint is configured: open the visitor's email client.
+    if (!endpointReady) {
+      const subject = encodeURIComponent(`Project Enquiry: ${form.service || 'General'} - ${form.name}`)
+      const body = encodeURIComponent(
+        `Name: ${form.name}\nPhone: ${form.phone}\nEmail: ${form.email}\nService: ${form.service}\n\nProject Scope & Message:\n${form.message}`
+      )
+      window.location.href = `mailto:info@sruvora.com?subject=${subject}&body=${body}`
+      setFormState('mailto')
+      return
+    }
+
+    setFormState('sending')
+    try {
+      const res = await fetch(ENQUIRY_ENDPOINT, {
+        method: 'POST',
+        // URLSearchParams => application/x-www-form-urlencoded, a "simple" request (no CORS preflight)
+        body: new URLSearchParams({
+          name: form.name.trim(),
+          email: form.email.trim(),
+          phone: form.phone.trim(),
+          service: form.service,
+          message: form.message.trim(),
+          website: form.website, // honeypot: stays empty for real visitors
+        }),
+      })
+      const data = await res.json()
+      if (data.result !== 'success') throw new Error(data.error || 'failed')
+      setFormState('sent')
+    } catch {
+      setFormState('error')
+    }
+  }
+
+  const resetForm = () => {
+    setForm({ name: '', email: '', phone: '', service: '', message: '', website: '' })
+    setErrors({})
+    setFormState('idle')
   }
 
   const inputClass =
@@ -152,7 +188,7 @@ export default function ContactPage() {
                       Electronic Mail
                     </div>
                     <a
-                      href="mailto:sruvorainfratech@gmail.com"
+                      href="mailto:info@sruvora.com"
                       className="block text-ink-soft hover:text-accent text-sm font-body transition-colors break-all"
                     >
                       info@sruvora.com
@@ -198,10 +234,25 @@ export default function ContactPage() {
                 Send a Scope Requirement
               </h2>
               <p className="text-ink-soft text-xs sm:text-sm font-body mb-8 font-light">
-                Fill out the form below. For immediate processing, submitting will open your native email client with all pre-filled technical specifications addressed to our engineering desk.
+                Fill out the form below and our engineering desk will get back to you with next steps.
               </p>
 
-              {formState === 'submitted-direct' ? (
+              {formState === 'sent' ? (
+                <div className="p-8 card text-center space-y-4">
+                  <div className="w-14 h-14 rounded-full bg-accent/10 border border-accent/30 flex items-center justify-center mx-auto text-accent">
+                    <CheckCircle2 size={30} />
+                  </div>
+                  <h3 className="font-heading text-ink text-xl font-bold">
+                    Enquiry Received
+                  </h3>
+                  <p className="text-ink-soft text-xs font-body leading-relaxed max-w-md mx-auto font-light">
+                    Thank you, {form.name.trim()}. Our team will contact you on <strong className="text-accent">{form.phone.trim()}</strong> or by email shortly. For anything urgent, call our operations desk at <strong className="text-accent">+91 81520 45061</strong>.
+                  </p>
+                  <button onClick={resetForm} className="btn-outline text-xs mt-4">
+                    Send Another Enquiry
+                  </button>
+                </div>
+              ) : formState === 'mailto' ? (
                 <div className="p-8 card text-center space-y-4">
                   <div className="w-14 h-14 rounded-full bg-accent/10 border border-accent/30 flex items-center justify-center mx-auto text-accent">
                     <CheckCircle2 size={30} />
@@ -210,17 +261,21 @@ export default function ContactPage() {
                     Email Client Initiated
                   </h3>
                   <p className="text-ink-soft text-xs font-body leading-relaxed max-w-md mx-auto font-light">
-                    Your project details have been formatted and transferred to your email. If your email application did not launch automatically, feel free to directly call our operations desk at <strong className="text-accent">+91 81520 45061</strong> or email us at <strong className="text-accent">sruvorainfratech@gmail.com</strong>.
+                    Your project details have been formatted and transferred to your email. If your email application did not launch automatically, feel free to directly call our operations desk at <strong className="text-accent">+91 81520 45061</strong> or email us at <strong className="text-accent">info@sruvora.com</strong>.
                   </p>
-                  <button
-                    onClick={() => setFormState('idle')}
-                    className="btn-outline text-xs mt-4"
-                  >
+                  <button onClick={() => setFormState('idle')} className="btn-outline text-xs mt-4">
                     Edit Information
                   </button>
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                  {/* Spam trap: hidden from people and screen readers, bots fill it in */}
+                  <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
+                    <label>
+                      Leave this field empty
+                      <input type="text" name="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={handleChange} />
+                    </label>
+                  </div>
                   <div className="grid sm:grid-cols-2 gap-5">
                     <div>
                       <label className="block text-ink-soft text-xs font-semibold uppercase tracking-wider mb-2 font-body">
@@ -319,16 +374,26 @@ export default function ContactPage() {
                     )}
                   </div>
 
+                  {formState === 'error' && (
+                    <p role="alert" className="flex items-start gap-2 text-red-700 text-xs font-body">
+                      <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                      <span>
+                        We couldn’t send your enquiry just now. Please try again, or call <strong>+91 81520 45061</strong> or email <strong>info@sruvora.com</strong>.
+                      </span>
+                    </p>
+                  )}
+
                   <button
                     type="submit"
-                    className="btn-primary w-full justify-center text-xs tracking-widest uppercase py-4"
+                    disabled={formState === 'sending'}
+                    className="btn-primary w-full justify-center text-xs tracking-widest uppercase py-4 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     <Send size={15} />
-                    <span>Submit Project Details</span>
+                    <span>{formState === 'sending' ? 'Sending…' : 'Submit Project Details'}</span>
                   </button>
 
                   <p className="text-[11px] text-ink-mute font-body text-center font-light pt-2">
-                    * Transparent communication: Submitting launches your email with verified coordinates directly to <span className="text-accent">sruvorainfratech@gmail.com</span>.
+                    * Your details are used only to respond to this enquiry. You can also reach us directly at <span className="text-accent">info@sruvora.com</span>.
                   </p>
                 </form>
               )}
